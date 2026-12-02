@@ -67,7 +67,17 @@
 
       # issue: https://github.com/osrg/gobgp/issues/3251
       frr = final: super: {
-        frr = super.frr.overrideAttrs (old: rec {
+        frr = (super.frr.override {
+          libyang = super.libyang.overrideAttrs (finalAttrs: old: {
+            version = "3.13.6";
+            src = final.fetchFromGitHub {
+              owner = "CESNET";
+              repo = "libyang";
+              rev = "v${finalAttrs.version}";
+              hash = "sha256-rc/WdBCVZDwensqnVMrQXCPevLg0INidzN9Qwhqw2Mk=";
+            };
+          });
+        }).overrideAttrs (old: rec {
           version = "9.0.5";
           src = final.fetchFromGitHub {
             owner = "FRRouting";
@@ -90,15 +100,12 @@
             "CFLAGS=-Wno-error=declaration-after-statement"
           ];
 
-          patches = (old.patches or [ ]) ++ [
-            ./utils/frr.patch
-          ];
+          patches = [ ./utils/frr.patch ];
 
-          clippy-helper = old.clippy-helper.overrideAttrs (old: {
-            patches = (old.patches or [ ]) ++ [
-              ./utils/frr.patch
-            ];
-          });
+          clippy-helper = old.clippy-helper.override {
+            frrSource = src;
+            frrVersion = version;
+          };
         });
       };
     };
