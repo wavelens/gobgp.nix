@@ -39,14 +39,14 @@
   }) // {
     overlays = {
       gobgp = final: super: let
-        version = "4.11.0";
-        vendorHash = "sha256-qQrA5uR6f/MAWSV8Sn9eibUCXanV304LqDLzfJRdPSQ=";
+        version = "4.12.0-unstable-2026-12-26";
+        vendorHash = "sha256-MpTkSdoOkk1WoBU/MMwH/k4WiQdWRyUO+HQyQM11uHc=";
         src = final.fetchFromGitHub {
           # owner = "osrg";
           owner = "DerDennisOP";
           repo = "gobgp";
-          rev = "14ed9036497818f68ea082ea3dac13d0ef84eb80";
-          sha256 = "sha256-b04som5KHAzXhAX5FqT2Fvw2PgJvEJWWRHqlmlbUqBQ=";
+          rev = "4298a6f124391547f25d9dbb18ad7069420212ab";
+          sha256 = "sha256-Sleq2rBq+jzIKL/miQ4n33E1carMdFy7mA9ninN9xlA=";
         };
 
       in {
