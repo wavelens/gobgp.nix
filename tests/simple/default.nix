@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-{ pkgs, ... }:
+{ ... }:
 {
   name = "simple";
   node.pkgsReadOnly = false;
@@ -53,7 +53,6 @@
     };
 
     b = {
-      environment.systemPackages = with pkgs; [ gobgp ];
       networking.interfaces = {
         eth1 = {
           ipv4.addresses = [{
@@ -179,5 +178,13 @@
       assert "64497 64511" in route, route
       assert "Origin IGP, metric 50" in route, route
       assert "Community: 64497:100 64497:200" in route, route
+
+    with subtest("ensure gobgpd and zebra speak the same protocol version"):
+      b.fail("journalctl -u frr.service | grep 'received unknown command'")
+      b.fail("journalctl -u gobgpd.service | grep 'failed to decode'")
+
+    with subtest("ensure aggregate is withdrawn with its last contributor"):
+      b.succeed("gobgp global rib -a ipv4 del 203.0.113.0/24 identifier 1")
+      a.wait_until_fails("ip route show | grep 203.0.112.0/23")
   '';
 }
