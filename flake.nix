@@ -64,57 +64,12 @@
           '');
         });
       };
-
-      # issue: https://github.com/osrg/gobgp/issues/3251
-      frr = final: super: {
-        frr = (super.frr.override {
-          libyang = super.libyang.overrideAttrs (finalAttrs: old: {
-            version = "3.13.6";
-            src = final.fetchFromGitHub {
-              owner = "CESNET";
-              repo = "libyang";
-              rev = "v${finalAttrs.version}";
-              hash = "sha256-rc/WdBCVZDwensqnVMrQXCPevLg0INidzN9Qwhqw2Mk=";
-            };
-          });
-        }).overrideAttrs (old: rec {
-          version = "9.0.5";
-          src = final.fetchFromGitHub {
-            owner = "FRRouting";
-            repo = "frr";
-            rev = "frr-${version}";
-            hash = "sha256-2Wi4LE7FIbodeSYKB0ZnXcjFkpOogsilNtshSNVp0kM=";
-          };
-
-          configureFlags = let
-            inherit (nixpkgs) lib;
-            isLocalstatedirFlag = lib.hasPrefix "--localstatedir=";
-            isSysconfdirFlag = lib.hasPrefix "--sysconfdir=";
-          in (map (flag: if (isLocalstatedirFlag flag) then
-              "--localstatedir=/var/run/frr"
-            else if (isSysconfdirFlag flag) then
-              "--sysconfdir=/etc/frr"
-            else
-              flag
-          ) (old.configureFlags or [ ])) ++ [
-            "CFLAGS=-Wno-error=declaration-after-statement"
-          ];
-
-          patches = [ ./utils/frr.patch ];
-
-          clippy-helper = old.clippy-helper.override {
-            frrSource = src;
-            frrVersion = version;
-          };
-        });
-      };
     };
 
     nixosModules = rec {
       gobgp = { config, lib, ... }: {
         imports = [ ./module ];
-        nixpkgs.overlays = (lib.optional config.services.gobgpd.enable self.overlays.gobgp)
-        ++ (lib.optional (config.services.gobgpd.enable && config.services.gobgpd.zebra) self.overlays.frr);
+        nixpkgs.overlays = lib.optional config.services.gobgpd.enable self.overlays.gobgp;
       };
 
       default = gobgp;
