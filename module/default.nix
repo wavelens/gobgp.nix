@@ -80,6 +80,8 @@ in {
         ExecStart = "${lib.getExe cfg.package} -f ${cfg.configFile} --sdnotify";
         ExecReload = "${lib.getExe cfg.package} -f ${cfg.configFile} -r";
         AmbientCapabilities = "cap_net_bind_service";
+        Restart = "on-failure";
+        RestartSec = 5;
       };
     };
   };

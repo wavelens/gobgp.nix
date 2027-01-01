@@ -1,0 +1,102 @@
+diff --git a/pkg/config/config.go b/pkg/config/config.go
+index 9f40ef4c..ccbc7005 100644
+--- a/pkg/config/config.go
++++ b/pkg/config/config.go
+@@ -407,11 +407,9 @@ func InitialConfig(ctx context.Context, bgpServer *server.BgpServer, newConfig *
+ 			SoftwareName:         newConfig.Zebra.Config.SoftwareName,
+ 		})
+ 		if err != nil {
+-			// Do not abort startup here. zebra.NewClient dials the zserv
+-			// socket once and never retries, so this fails when zebra is
+-			// not listening yet, not when the config is wrong.
+ 			bgpServer.Log().Error("failed to set zebra config",
+ 				slog.String("Topic", "config"), slog.Any("Error", err))
++			return nil, fmt.Errorf("failed to set zebra config: %w", err)
+ 		}
+ 	}
+ 
+diff --git a/pkg/server/zclient.go b/pkg/server/zclient.go
+index 603ca53b..3b8919b4 100644
+--- a/pkg/server/zclient.go
++++ b/pkg/server/zclient.go
+@@ -23,6 +23,7 @@ import (
+ 	"math"
+ 	"net"
+ 	"net/netip"
++	"os"
+ 	"strconv"
+ 	"strings"
+ 	"sync"
+@@ -509,7 +510,9 @@ func (z *zebraClient) loop() {
+ 			return
+ 		case msg := <-z.client.Receive():
+ 			if msg == nil {
+-				break
++				z.server.logger.Error("zebra closed the connection, exiting",
++					slog.String("Topic", "Zebra"))
++				os.Exit(1)
+ 			}
+ 			switch body := msg.Body.(type) {
+ 			case *zebra.IPRouteBody:
+diff --git a/pkg/zebra/zapi.go b/pkg/zebra/zapi.go
+index c620bdd5..21743aa2 100644
+--- a/pkg/zebra/zapi.go
++++ b/pkg/zebra/zapi.go
+@@ -1633,8 +1633,7 @@ func NewClient(logger *slog.Logger, network, address string, typ RouteType, vers
+ 						slog.String("Topic", "Zebra"),
+ 						slog.String("Error", err.Error()),
+ 					)
+-					closeChannel(outgoing)
+-					return
++					continue
+ 				}
+ 			} else {
+ 				debuglog.Log(logger, "finish outgoing loop",
+diff --git a/pkg/zebra/zapi_test.go b/pkg/zebra/zapi_test.go
+index d6c7461d..3355ea79 100644
+--- a/pkg/zebra/zapi_test.go
++++ b/pkg/zebra/zapi_test.go
+@@ -1394,3 +1394,43 @@ func TestNewClientHandshakeTimeout(t *testing.T) {
+ 	default:
+ 	}
+ }
++
++func TestSendAfterCloseDoesNotBlock(t *testing.T) {
++	software := NewSoftware(6, "frr10.7")
++	hdr, err := (&Header{Len: HeaderSize(6), Marker: frrHeaderMarker, Version: 6}).serialize()
++	require.NoError(t, err)
++
++	l, err := net.Listen("tcp", "127.0.0.1:0")
++	require.NoError(t, err)
++	defer l.Close()
++	accepted := make(chan net.Conn, 1)
++	go func() {
++		c, err := l.Accept()
++		if err != nil {
++			return
++		}
++		_, _ = c.Write(hdr)
++		accepted <- c
++	}()
++
++	cli, err := NewClient(slog.New(slog.DiscardHandler), "tcp", l.Addr().String(), RouteBGP, 6, software, 0)
++	require.NoError(t, err)
++	(<-accepted).Close()
++	for m := range cli.Receive() {
++		_ = m
++	}
++
++	done := make(chan struct{})
++	go func() {
++		defer close(done)
++		for range 100 {
++			cli.SendHello()
++			time.Sleep(time.Millisecond)
++		}
++	}()
++	select {
++	case <-done:
++	case <-time.After(5 * time.Second):
++		t.Fatal("send blocked after zebra closed the connection")
++	}
++}
