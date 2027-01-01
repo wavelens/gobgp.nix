@@ -50,7 +50,10 @@
         };
 
       in {
-        gobgpd = super.gobgpd.overrideAttrs (old: { inherit src version vendorHash; });
+        gobgpd = super.gobgpd.overrideAttrs (old: {
+          inherit src version vendorHash;
+          patches = (old.patches or [ ]) ++ [ ./patches/exit-when-zebra-unavailable.patch ];
+        });
         gobgp = super.gobgp.overrideAttrs (old: {
           inherit src version vendorHash;
           nativeBuildInputs = old.nativeBuildInputs ++ [ final.installShellFiles ];

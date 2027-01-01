@@ -12,9 +12,9 @@ in {
   };
 
   config = lib.mkIf (cfg.enable && cfg.zebra) {
-    systemd.services = {
-      frr.postStart = "${pkgs.acl}/bin/setfacl -m u:gobgpd:rwx /run/frr/zserv.api";
-      gobgpd.after = [ "frr.service" ];
+    systemd.services.gobgpd = {
+      after = [ "frr.service" ];
+      serviceConfig.ExecStartPre = [ "+${pkgs.acl}/bin/setfacl -m u:gobgpd:rwx /run/frr/zserv.api" ];
     };
 
     services = {

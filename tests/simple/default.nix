@@ -183,6 +183,18 @@
       b.fail("journalctl -u frr.service | grep 'received unknown command'")
       b.fail("journalctl -u gobgpd.service | grep 'failed to decode'")
 
+    for name, kill_zebra in {
+      "frr": "systemctl kill --signal=SIGKILL frr.service",
+      "only zebra": "pkill -KILL -x zebra",
+    }.items():
+      with subtest(f"ensure routes are installed again after {name} is killed"):
+        old_pid = b.succeed("systemctl show -P MainPID gobgpd.service").strip()
+        b.succeed(kill_zebra)
+        b.wait_until_fails(f"kill -0 {old_pid}", timeout=30)
+        b.succeed("ip route del 198.51.100.0/25")
+        b.wait_until_succeeds("ip route show | grep 198.51.100.0/25", timeout=180)
+        a.wait_until_succeeds("ip route show | grep 203.0.112.0/23", timeout=60)
+
     with subtest("ensure aggregate is withdrawn with its last contributor"):
       b.succeed("gobgp global rib -a ipv4 del 203.0.113.0/24 identifier 1")
       a.wait_until_fails("ip route show | grep 203.0.112.0/23")
