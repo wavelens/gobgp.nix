@@ -53,6 +53,8 @@
     };
 
     b = {
+      system.switch.enable = true;
+      specialisation.frr-service-change.configuration.systemd.services.frr.environment.FRR_SERVICE_CHANGE = "1";
       networking.interfaces = {
         eth1 = {
           ipv4.addresses = [{
@@ -182,6 +184,13 @@
     with subtest("ensure gobgpd and zebra speak the same protocol version"):
       b.fail("journalctl -u frr.service | grep 'received unknown command'")
       b.fail("journalctl -u gobgpd.service | grep 'failed to decode'")
+
+    with subtest("ensure a changed frr service restarts zebra"):
+      old_pid = b.succeed("pgrep -x zebra").strip()
+      b.succeed("/run/current-system/specialisation/frr-service-change/bin/switch-to-configuration test")
+      b.wait_until_fails(f"kill -0 {old_pid}", timeout=30)
+      b.wait_until_succeeds("ip route show | grep 198.51.100.0/25", timeout=180)
+      a.wait_until_succeeds("ip route show | grep 203.0.112.0/23", timeout=60)
 
     for name, kill_zebra in {
       "frr": "systemctl kill --signal=SIGKILL frr.service",
